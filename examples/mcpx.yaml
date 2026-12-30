@@ -1,0 +1,23 @@
+# Example mcpX Configuration Reference
+# Map these to environment variables with the MCPX_ prefix in .env
+
+environment: development
+host: 127.0.0.1
+port: 8080
+log_level: INFO
+
+# Routing & Failover
+routing_strategy: priority # priority | cheapest | fastest | manual | capability
+provider_priority:
+  - openai
+  - anthropic
+  - gemini
+max_retries: 2
+request_timeout_seconds: 60.0
+circuit_breaker_threshold: 3
+circuit_breaker_cooldown_seconds: 60
+
+# Default Models
+openai_default_model: gpt-4o-mini
+anthropic_default_model: claude-3-5-sonnet-latest
+gemini_default_model: gemini-2.5-flash

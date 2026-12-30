@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "mcpx": {
+      "command": "D:\\projects\\proto\\mcpserver\\.venv\\Scripts\\mcpx.exe",
+      "args": ["mcp", "stdio"],
+      "env": {
+        "MCPX_ROUTING_STRATEGY": "priority",
+        "MCPX_PROVIDER_PRIORITY": "openai,anthropic,gemini"
+      }
+    }
+  }
+}

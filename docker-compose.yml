@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: mcpx-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mcpx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mcpx_change_me}
+      POSTGRES_DB: mcpx
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mcpx -d mcpx"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: mcpx-redis
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mcpx:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mcpx-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${MCPX_PORT:-8080}:8080"
+    environment:
+      MCPX_ENVIRONMENT: production
+      MCPX_HOST: 0.0.0.0
+      MCPX_PORT: 8080
+      MCPX_DATABASE_URL: postgresql+asyncpg://mcpx:${POSTGRES_PASSWORD:-mcpx_change_me}@postgres:5432/mcpx
+      MCPX_REDIS_URL: redis://redis:6379/0
+      MCPX_API_TOKEN: ${MCPX_API_TOKEN:?Set MCPX_API_TOKEN for remote auth}
+      MCPX_ROUTING_STRATEGY: ${MCPX_ROUTING_STRATEGY:-priority}
+      MCPX_PROVIDER_PRIORITY: ${MCPX_PROVIDER_PRIORITY:-openai,anthropic,gemini}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - omnidata:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  pgdata:
+  redisdata:
+  omnidata:

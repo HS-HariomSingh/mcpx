@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "mcpx-remote": {
+      "type": "streamable-http",
+      "url": "https://your-domain.com/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_MCPX_API_TOKEN"
+      }
+    }
+  }
+}
