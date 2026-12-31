@@ -1,11 +1,36 @@
 """Secure credential storage using OS Keyring with environment-variable fallback."""
 
 import os
+from contextvars import ContextVar, Token
 from typing import ClassVar
 
 import keyring
 
 SERVICE_NAME = "mcpx"
+
+_request_api_keys: ContextVar[dict[str, str] | None] = ContextVar(
+    "mcpx_request_api_keys", default=None
+)
+
+
+def get_request_api_keys() -> dict[str, str]:
+    """Return per-request provider API key overrides for the current async context."""
+    return dict(_request_api_keys.get() or {})
+
+
+def set_request_api_keys(keys: dict[str, str] | None) -> Token[dict[str, str] | None]:
+    """Bind per-request provider API key overrides to the current async context."""
+    cleaned = (
+        {k.lower().strip(): v.strip() for k, v in keys.items() if v and v.strip()}
+        if keys
+        else None
+    )
+    return _request_api_keys.set(cleaned)
+
+
+def reset_request_api_keys(token: Token[dict[str, str] | None]) -> None:
+    """Reset per-request provider API key overrides."""
+    _request_api_keys.reset(token)
 
 PROVIDER_ENV_VARS: dict[str, str] = {
     "openai": "OPENAI_API_KEY",
@@ -23,8 +48,12 @@ class SecretStore:
         self.use_keyring = use_keyring
 
     def get_api_key(self, provider: str) -> str | None:
-        """Retrieve an API key from environment variables first, then OS keyring."""
+        """Retrieve an API key from per-request overrides, env vars, or OS keyring."""
         provider_key = provider.lower().strip()
+        req_keys = _request_api_keys.get()
+        if req_keys and provider_key in req_keys and req_keys[provider_key].strip():
+            return req_keys[provider_key].strip()
+
         env_var = PROVIDER_ENV_VARS.get(provider_key, f"{provider_key.upper()}_API_KEY")
         env_value = os.environ.get(env_var)
         if env_value and env_value.strip():

@@ -46,6 +46,27 @@ class ProviderRegistry:
                 initialized.append(name)
         return initialized
 
+    def with_overrides(
+        self,
+        settings: Settings,
+        overrides: dict[str, str] | None = None,
+    ) -> "ProviderRegistry":
+        """Return a shallow-cloned registry with per-request API key overrides applied."""
+        if not overrides:
+            return self
+        cloned = ProviderRegistry()
+        cloned._factories = dict(self._factories)
+        cloned._instances = dict(self._instances)
+        for raw_name, raw_key in overrides.items():
+            name = raw_name.lower().strip()
+            key = raw_key.strip()
+            if not key:
+                continue
+            factory = cloned._factories.get(name)
+            if factory is not None:
+                cloned._instances[name] = factory(key, settings)
+        return cloned
+
 
 def create_default_registry() -> ProviderRegistry:
     """Create a ProviderRegistry pre-loaded with built-in OpenAI, Anthropic, and Gemini."""

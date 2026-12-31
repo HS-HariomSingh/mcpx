@@ -6,9 +6,11 @@ from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
 from mcpx.config.logging import redact_secrets
+from mcpx.config.secrets import get_request_api_keys
 from mcpx.database.repositories.conversations import ConversationRepository
 from mcpx.database.repositories.usage import UsageRepository
 from mcpx.gateway.request_manager import RequestManager
+from mcpx.gateway.router import ProviderRouter
 from mcpx.mcp.context import MCPServiceContext
 from mcpx.memory.context_builder import ContextBuilder
 from mcpx.memory.manager import MemoryManager
@@ -368,14 +370,34 @@ def register_tools(mcp: MCPServer, ctx: MCPServiceContext) -> None:
         model: str | None = None,
         strategy: Literal["priority", "cheapest", "fastest", "manual", "capability"] | None = None,
         system_prompt: str | None = None,
+        api_key: str | None = None,
+        provider_api_keys: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """Route a prompt through mcpX's gateway with universal memory and automatic failover."""
+        """Route a prompt through mcpX's gateway with universal memory and automatic failover.
+
+        Optionally pass a per-request OpenAI (ChatGPT API) or other provider ``api_key``
+        (or ``provider_api_keys`` mapping) without persisting credentials.
+        """
         try:
+            overrides = get_request_api_keys()
+            if provider_api_keys:
+                for k, v in provider_api_keys.items():
+                    if v and v.strip():
+                        overrides[k.lower().strip()] = v.strip()
+            if api_key and api_key.strip():
+                target_prov = (provider or "openai").lower().strip()
+                overrides[target_prov] = api_key.strip()
+
+            router = ctx.router
+            if overrides:
+                scoped_reg = ctx.registry.with_overrides(ctx.settings, overrides)
+                router = ProviderRouter(scoped_reg, ctx.settings, pricing=ctx.router.pricing)
+
             async with ctx.db.session() as session:
                 user = await ctx.resolve_user(session)
                 manager = RequestManager(
                     session=session,
-                    router=ctx.router,
+                    router=router,
                     failover=ctx.make_failover(),
                     settings=ctx.settings,
                 )
